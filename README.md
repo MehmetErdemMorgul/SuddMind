@@ -1,154 +1,144 @@
-<a id="english"></a>
+<a id="top"></a>
 
 <p align="center">
-  <img src="Images/hero-en.svg" alt="SuddMind: Your brainwaves call the break" width="100%">
-</p>
-
-<h1 align="center">🧠 SuddMind: Your Brainwaves Call the Break ⚡</h1>
-
-<p align="center">
-  <strong>An EEG study companion that learns your baseline, spots the drift and tells you to breathe.</strong>
+  <img src="Images/hero-en.svg" alt="SuddMind banner: eight pastel EEG waves on a dark navy background, with the line Your brainwaves call the break" width="100%">
 </p>
 
 <p align="center">
-  <strong>🇬🇧 English</strong> &nbsp;•&nbsp; <a href="#turkce">🇹🇷 Türkçe</a>
+  <strong>English</strong> | <a href="README.tr.md">Türkçe</a>
 </p>
 
-<p align="center">
-  <a href="#en-how">How it works</a> •
-  <a href="#en-bands">EEG bands</a> •
-  <a href="#en-decision">Alert logic</a> •
-  <a href="#en-results">Results</a> •
-  <a href="#en-hardware">Hardware</a> •
-  <a href="#en-setup">Setup</a> •
-  <a href="#en-usage">Usage</a><br>
-  <a href="#en-mqtt">MQTT</a> •
-  <a href="#en-structure">Structure</a> •
-  <a href="#en-privacy">Privacy</a> •
-  <a href="#en-tests">Tests</a> •
-  <a href="#en-science">Science</a> •
-  <a href="#en-limits">Limits</a> •
-  <a href="#en-trouble">Troubleshooting</a>
-</p>
-
-How much do EEG readings change when someone goes from reading a text to closing their eyes or watching a video? SuddMind explores that question by building a personal baseline at the start of every session and comparing each new measurement against it.
-
-| | |
-|---|---|
-| 🎧 **Measure** | One forehead channel, 8 EEG bands |
-| 🎯 **Calibrate** | 18 valid windows, at least 3 minutes |
-| ⚙️ **Decide** | On the ESP32, over two consecutive 10-second windows |
-| 💬 **Respond** | Short text on the TFT, spoken Turkish on the computer |
-| 📊 **Record** | A separate JSON file and analysis report for every session |
+SuddMind is an EEG-based study companion prototype. An ESP32 reads a single-channel headset, learns a personal baseline at the start of each session and detects sustained deviations from it on the device. A Python desktop application records the session and turns each alert into a short break suggestion on screen and in speech.
 
 > [!IMPORTANT]
-> SuddMind is a prototype, not a medical device. An alert only means that the signal moved away from a personal EEG baseline. On its own, it does not prove inattention, fatigue or stress.
+> SuddMind is a prototype, not a medical device. An alert means that the signal moved away from a personal EEG baseline. It does not prove attention loss, fatigue, stress or any medical condition.
 
-<a id="en-how"></a>
+<details open>
+<summary><strong>Contents</strong></summary>
 
-## 🚀 How it works
+| Project | Engineering | Use | Reference |
+|---|---|---|---|
+| [Overview](#overview) | [System architecture](#architecture) | [Installation](#installation) | [Security and privacy](#security) |
+| [Showcase](#showcase) | [Hardware](#hardware) | [Usage and commands](#usage) | [Scientific background](#science) |
+| [Key features](#features) | [Network architecture](#network) | [MQTT communication](#mqtt) | [Limitations](#limitations) |
+| [Device interface](#device) | [EEG signal processing](#signal) | [Repository structure](#structure) | [Future improvements](#future) |
+| [SuddMind Studio](#studio) | [Personalized calibration](#calibration) | [Testing and validation](#testing) | [Documentation](#documentation) |
+| [Experimental results](#results) | [Anomaly detection](#anomaly) | | [Author](#author) |
+| | [AI-powered feedback](#ai) | | |
+| | [Engineering challenges](#challenges) | | |
 
-![SuddMind system architecture: data flow between NeuroSky, the ESP32, EMQX Cloud and SuddMind Studio](Images/system-architecture-en.png)
+</details>
 
-1. **The headset measures.** NeuroSky MindWave Mobile 2 sends band powers and signal quality to the ESP32 over Bluetooth.
-2. **The ESP32 decides.** It validates packets, summarizes them in 10-second windows and computes the deviation from the baseline.
-3. **Studio shows and records.** Measurements reach the computer through EMQX Cloud. Charts update live and the session is written to disk.
-4. **A tip travels back.** On an alert, Studio asks Gemini for a short tip, speaks it aloud and scrolls it across the device screen.
-5. **The session is reported.** When it ends, you get a measurement summary and a plan for the next study session.
+<a id="overview"></a>
 
-The threshold is evaluated on the device, so the alert decision does not depend on Gemini. The ESP32 and the computer can be on different networks.
+## Project Overview
 
-<a id="en-bands"></a>
+**You sat at your desk for four hours. How many of them were productive?** That question is the motivation behind SuddMind. A clock measures time at the desk, but not how that time was spent.
 
-## 🌊 The EEG bands
+The current prototype implements the first step toward an answer: measuring when a person's EEG departs from their own baseline during desk work. It does not estimate productive time yet. That requires comparing EEG with real task output and is listed under [future improvements](#future).
 
-The headset reports the power of eight bands about once per second. The ranges come from the NeuroSky communications protocol.
+| Part | What it does | Where it runs |
+|---|---|---|
+| EEG measurement | Reads eight band powers and signal quality | NeuroSky headset and ESP32 |
+| Mathematical features | Averages bands in 10-second windows and applies a log transform | ESP32 |
+| Statistical anomaly detection | Compares each window with the personal baseline | ESP32 |
+| Generative feedback | Writes a short suggestion for a predefined break topic | SuddMind Studio through Gemini |
 
-| Band | Range | Used for alerts | Keep in mind |
-|---|---|:---:|---|
-| Delta | 0.5 – 2.75 Hz | – | Affected by blinks and eye movement |
-| Theta | 3.5 – 6.75 Hz | ✓ | Can change with mental effort, working memory and sleepiness |
-| Low alpha | 7.5 – 9.25 Hz | ✓ | Can move in a different direction from high alpha |
-| High alpha | 10 – 11.75 Hz | ✓ | Affected by whether the eyes are open or closed |
-| Low beta | 13 – 16.75 Hz | ✓ | Can change with mental activity during a task |
-| High beta | 18 – 29.75 Hz | – | Can also be affected by muscle activity |
-| Low gamma | 31 – 39.75 Hz | – | Sensitive to muscle noise |
-| Mid gamma | 41 – 49.75 Hz | – | Can be affected by face, forehead and jaw muscles |
+These four layers are separate. Gemini takes no part in the alert decision.
 
-These values have no unit. They only make sense relative to each other and to their own history. The headset also sends 512 raw EEG samples per second and a **Poor Signal** value: 0 means no noise was detected, 200 means the sensor is not touching the skin.
+<a id="showcase"></a>
 
-Studio also calculates or displays these ratios:
+## Project Showcase
 
-| Ratio | Formula |
+### SuddMind Studio
+
+<table>
+  <tr>
+    <td width="50%"><img src="Images/Studio/SuddMind-01-Calibration.png" alt="SuddMind Studio during calibration, with 12 of 18 valid epochs complete and six live EEG charts" width="100%"></td>
+    <td width="50%"><img src="Images/Studio/SuddMind-02-Monitoring.png" alt="SuddMind Studio while monitoring, with calibration complete and a deviation score of 1.19" width="100%"></td>
+  </tr>
+  <tr>
+    <td><strong>Calibration.</strong> The personal baseline is being built: 12 of 18 epochs.</td>
+    <td><strong>Monitoring.</strong> Each new window is scored against the baseline.</td>
+  </tr>
+  <tr>
+    <td><img src="Images/Studio/SuddMind-03-Feedback.png" alt="SuddMind Studio in the break state, with a deviation of 3.29 and a Gemini suggestion in the log" width="100%"></td>
+    <td><img src="Images/Studio/SuddMind-04-Report.png" alt="SuddMind Studio session report window with a summary, break log and eight-band comparison" width="100%"></td>
+  </tr>
+  <tr>
+    <td><strong>Feedback.</strong> A sustained deviation starts a break and requests a suggestion.</td>
+    <td><strong>Report.</strong> The session closes with a summary and a study plan.</td>
+  </tr>
+</table>
+
+*Illustrative interface previews generated with representative sample data (`ÖRNEK VERİ` means "sample data"). They are not experimental evidence, and their wording and layout may differ from the running application. Recorded observations are in [Experimental Results](#results).*
+
+### Device
+
+<table>
+  <tr>
+    <td width="50%"><img src="Images/Device/SuddMind-TFT.png" alt="Nine TFT screens: welcome, connecting, weak contact, calibration, ready, monitoring, break, AI coach and session finished" width="100%"></td>
+    <td width="50%"><img src="Images/Device/SuddMind-Coach.gif" alt="Animated TFT break screen with a Turkish suggestion scrolling between two lines" width="100%"></td>
+  </tr>
+  <tr>
+    <td><strong>Screen set.</strong> Nine states of the 128 × 128 display.</td>
+    <td><strong>AI feedback.</strong> The suggestion scrolls during a break.</td>
+  </tr>
+</table>
+
+*Rendered from the firmware display code using example inputs. These are not photographs of the physical device.*
+
+<!-- TODO: Add photographs of the assembled prototype when available. -->
+<!-- TODO: Add a demonstration video when available. -->
+
+<a id="features"></a>
+
+## Key Features
+
+| Feature | Implementation |
 |---|---|
-| Theta / beta | Theta ÷ (low beta + high beta) |
-| Theta / alpha | Theta ÷ (low alpha + high alpha) |
-| Engagement Index | Beta ÷ (alpha + theta) |
+| Personal baseline | 18 valid windows at the start of each session, with no pretrained model |
+| On-device decision | Z-scores, threshold and consecutive-window rule computed on the ESP32 |
+| Signal gating | Stale data, poor contact and corrupted packets are rejected |
+| Two radios at once | Bluetooth Classic for the headset, Wi-Fi with TLS for the cloud |
+| Two-way messaging | Telemetry to the desktop, suggestions back to the TFT |
+| Live visualization | Five band charts and the theta/beta ratio over the last 60 seconds |
+| Contextual feedback | Turkish text on the TFT and in Studio, plus synthesized speech |
+| Session records | JSON document, packet journal and text report for each session |
 
-The ratios are supporting information and play no part in the alert decision.
+<a id="architecture"></a>
 
-<a id="en-decision"></a>
+## System Architecture
 
-## 🎯 Alert logic
+![System architecture: NeuroSky connects to the ESP32 over SPP, the ESP32 and SuddMind Studio exchange data through EMQX Cloud over TLS, and Studio uses Gemini and Edge TTS](Images/system-architecture-en.png)
 
-![Five steps from EEG reading to break: measure, window, calibrate, monitor and decide](Images/decision-flow-en.png)
+1. The headset sends EEG packets to the ESP32 over Bluetooth Classic SPP.
+2. The ESP32 parses and validates them, extracts features and scores the deviation.
+3. Telemetry travels through EMQX Cloud to SuddMind Studio, normally once per second.
+4. On an alert, Studio requests a suggestion, plays it as speech and returns a short version to the device.
+5. When the session ends, Studio writes the record and prepares a report.
 
-1. **Measure:** Only fresh data with a Poor Signal value of 0 is accepted. An open Bluetooth connection is not enough.
-2. **Window:** Every 10 seconds, at least 8 valid band samples are required and averaged.
-3. **Calibrate:** The first 18 valid windows produce a personal mean and standard deviation. Welford's algorithm does this without keeping all the data in memory.
-4. **Monitor:** A Z-score is computed for all eight bands in every new window.
-5. **Decide:** The largest absolute Z-score among theta, low alpha, high alpha and low beta is called **Core Max**. If it is at least 2.87 in two consecutive windows, an alert is raised.
-
-```text
-x = log10(1 + band power)
-Z = (x − personal mean) / max(standard deviation, 0.05)
-```
-
-A positive or negative Z does not mean good or bad performance. It only shows whether a value is above or below the baseline. 2.87 is an experimental threshold chosen for this prototype.
-
-### How is a tip chosen?
-
-Studio checks the last measurement before the alert against these conditions, in order:
-
-| Condition | Tip type |
+| Layer | Technologies used in the source code |
 |---|---|
-| Z ≥ 2.87 in high beta and in at least one gamma band | Relax shoulders and posture |
-| Z ≥ 2.87 in low or high alpha | Look into the distance |
-| Z ≥ 2.87 in theta | Break the task into small steps |
-| Any other deviation | General break |
+| Firmware | C++ on the Arduino framework, FreeRTOS task and queue, Adafruit GFX and ST7735, Preferences |
+| Connectivity | BluetoothSerial, WiFi, PubSubClient, ESP_SSLClient (BearSSL) |
+| Desktop | Python, Tkinter, Matplotlib, Paho MQTT, pygame |
+| External services | EMQX Cloud, Google Gemini API, Edge TTS |
 
-<a id="en-results"></a>
+<a id="hardware"></a>
 
-## 📈 Live trial results
+## Hardware Components
 
-![Core Max in five selected windows. Only the first eyes-closed trial crosses the 2.87 threshold](Images/live-trial-en.png)
-
-The same participant read, closed their eyes and watched a short video. Each bar is a single valid window, not an average of the activity.
-
-- **Reading and video:** Core Max stayed between 1.19 and 1.76 in the selected windows. No alert was raised.
-- **First eyes-closed trial:** The high alpha Z-score reached 3.2852. The device recorded two consecutive threshold crossings and raised an alert, and the tip was heard on the computer.
-- **Repeat of the same trial:** Core Max was 0.68 and no alert was raised.
-
-The results show that the chain works from measurement to spoken feedback. They do not show how accurately the system detects loss of attention.
-
-### Lessons from development
-
-| Topic | Observation |
+| Component | Role |
 |---|---|
-| Memory | The first TLS attempt used about 46 KB and the device restarted when Bluetooth came up. BearSSL cut that to about 11.6 KB, and both connections ran together |
-| Signal | In one recording the bands looked fresh while Poor Signal was 200. Both conditions are therefore checked together |
-| Open issue | In one trial the screen stayed on break. The `n` command resumed the stream with calibration intact at 18/18. The same test logged a 2,308-byte allocation failure, but no link between the two events could be established |
+| ESP32 Dev Module | Acquisition, signal processing, decision, display and networking |
+| NeuroSky MindWave Mobile 2 | Single-channel forehead EEG |
+| 1.44-inch ST7735 TFT | 128 × 128 pixel status and feedback display over SPI |
+| Computer with speakers | Runs SuddMind Studio and plays speech |
 
-<a id="en-hardware"></a>
+The headset uses Bluetooth Classic, so ESP32 variants that only support Bluetooth Low Energy are not compatible.
 
-## 🔌 Hardware
-
-![Pin connections between the ESP32 and the ST7735 TFT display](Images/esp32-tft-wiring-en.png)
-
-- ESP32 Dev Module. The code uses Bluetooth Classic (SPP), so ESP32 models that only support BLE will not work.
-- NeuroSky MindWave Mobile 2
-- 1.44-inch ST7735 TFT display, 128 × 128 pixels, SPI
-- A computer with internet access and speakers
+![Wiring between the ESP32 Dev Module and the ST7735 TFT display](Images/esp32-tft-wiring-en.png)
 
 <details>
 <summary><strong>Pin table</strong></summary>
@@ -163,98 +153,347 @@ The results show that the chain works from measurement to spoken feedback. They 
 | GPIO 33 | RESET | Reset |
 | GPIO 13 | CS | Chip select |
 
-The display module has no MISO connection.
+`Config.h` also assigns GPIO 19 to MISO, but this display module has no MISO connection. The I2S audio pins defined there are not used by the current firmware.
 
 </details>
 
-<a id="en-setup"></a>
+<a id="device"></a>
 
-## 🛠️ Setup
+## Device Interface
+
+The firmware chooses the screen from the session state and signal quality. Three header icons show the Wi-Fi, Bluetooth and MQTT status.
+
+| Screen | Shown when |
+|---|---|
+| Welcome | No session is active |
+| Waiting for EEG | The headset is not connected, or data has not arrived |
+| Signal warning | Contact is weak, the signal is lost or data is stale |
+| Calibration | Fewer than 18 valid windows have been collected |
+| Ready | Calibration has finished; shown for up to three seconds |
+| Monitoring | Session time, theta/beta ratio and deviation score |
+| Break | An alert is active; shows the AI suggestion if one arrives |
+| Finished | Session duration and alert count |
+
+The display is drawn in two-row strips, and unchanged strips are not sent again. The interface text and embedded font support Turkish characters.
+
+<a id="studio"></a>
+
+## SuddMind Studio
+
+SuddMind Studio is a Tkinter desktop application with a Turkish interface. It subscribes to the device telemetry, validates every packet and draws delta, theta, alpha, beta, gamma and theta/beta charts with Matplotlib. The alpha, beta and gamma charts also show their sub-bands.
+
+| Output in `oturumlar/` | Content |
+|---|---|
+| `Oturum N.json` | Metadata, unique measurements, events and descriptive statistics |
+| `kayit_gunlugu/Oturum N.jsonl` | Journal of received packets |
+| `Oturum N - Analiz.txt` | Session report and study plan |
+
+Studio only records packets it receives. If it connects late, the report states that the beginning is missing.
+
+<a id="network"></a>
+
+## Network Architecture
+
+![Network diagram: telemetry flows from the ESP32 through EMQX Cloud to Studio, and feedback flows back](Images/mqtt-links-en.png)
+
+The ESP32 and the computer can be on different networks because both connect out to EMQX Cloud over TLS on port 8883. The ESP32 uses 2.4 GHz Wi-Fi and BearSSL through ESP_SSLClient. Studio uses Paho MQTT and requires TLS 1.2 or later.
+
+If the cloud connection is unavailable, Bluetooth starts after 45 seconds. Measurement, calibration and alerts then continue on the device, but nothing reaches Studio.
+
+<a id="signal"></a>
+
+## EEG Signal Processing
+
+### Measured bands
+
+The headset reports eight band powers about once per second. The ranges below come from the NeuroSky protocol. The values are unitless and only meaningful relative to one another and over time.
+
+| Band | Range (Hz) | Used for the alert | Interpretation note |
+|---|---:|:---:|---|
+| Delta | 0.5–2.75 | No | Overlaps with blink and eye-movement artifacts |
+| Theta | 3.5–6.75 | **Yes** | Can vary with mental effort, working memory and sleepiness |
+| Low alpha | 7.5–9.25 | **Yes** | Can move differently from high alpha |
+| High alpha | 10–11.75 | **Yes** | Affected by whether the eyes are open or closed |
+| Low beta | 13–16.75 | **Yes** | Can vary with activity during a task |
+| High beta | 18–29.75 | No | Can include muscle activity |
+| Low gamma | 31–39.75 | No | Sensitive to muscle noise |
+| Mid gamma | 41–49.75 | No | Sensitive to face, forehead and jaw muscles |
+
+All eight bands are calibrated, scored and recorded because they describe the overall change (Global RMS) and help select the type of suggestion. Only theta, low alpha, high alpha and low beta can trigger an alert. This is a design choice of the prototype. It has not been optimized or validated against labeled attention data.
+
+### From bytes to features
+
+1. **Parse.** A state machine finds the two `0xAA` sync bytes, checks the length (up to 169 bytes) and verifies the checksum. A packet updates the data only after it has been parsed completely.
+2. **Gate.** Poor Signal must be 0, and signal and band data must be no more than 2.5 seconds old.
+3. **Window.** Samples are grouped into 10-second windows. At least 8 valid samples are required, with 0.5 to 2.5 seconds between consecutive samples.
+4. **Reset on failure.** Poor contact, a skipped sample or a zero core band discards the unfinished window.
+5. **Average.** Each band is averaged over the $N$ samples in the window:
+
+```math
+\bar{P}_b = \frac{1}{N}\sum_{i=1}^{N} P_{b,i}
+```
+
+### Derived ratios
+
+```math
+\begin{aligned}
+\frac{\theta}{\beta} &= \frac{P_{\theta}}{P_{\text{low }\beta} + P_{\text{high }\beta}} \\[6pt]
+\frac{\theta}{\alpha} &= \frac{P_{\theta}}{P_{\text{low }\alpha} + P_{\text{high }\alpha}} \\[6pt]
+EI &= \frac{P_{\beta}}{P_{\alpha} + P_{\theta}}
+\end{aligned}
+```
+
+The theta/beta ratio, theta/alpha ratio and engagement index ($EI$) are recorded as supporting information. They do not affect the alert.
+
+<a id="calibration"></a>
+
+## Personalized Calibration
+
+Every session starts without a baseline. The first 18 valid windows, at least 180 seconds of data, define it. Poor contact makes calibration take longer.
+
+Each window average is log-transformed:
+
+```math
+x_b = \log_{10}\left(1 + \bar{P}_b\right)
+```
+
+Welford's algorithm updates the mean and variance online, so earlier windows do not need to be stored:
+
+```math
+\begin{aligned}
+\delta_n &= x_n - \mu_{n-1} \\
+\mu_n &= \mu_{n-1} + \frac{\delta_n}{n} \\
+M_{2,n} &= M_{2,n-1} + \delta_n\left(x_n - \mu_n\right) \\
+\sigma &= \sqrt{\frac{M_{2,n}}{n-1}}
+\end{aligned}
+```
+
+The baseline is fixed once calibration is complete. A break keeps it. A Bluetooth reconnection during an active session restarts calibration.
+
+<a id="anomaly"></a>
+
+## Anomaly Detection Algorithm
+
+![Decision pipeline: measure, window, calibrate, monitor and decide](Images/decision-flow-en.png)
+
+The detector is a personalized statistical model. It is not a trained neural network, and it has no training data beyond the current session's calibration.
+
+**1. Z-score for each band.** The floor of 0.05 prevents very small deviations from producing extreme scores:
+
+```math
+Z_b = \frac{x_b - \mu_b}{\max\left(\sigma_b,\ 0.05\right)}
+```
+
+**2. Summary scores.** $C$ is the set of core bands: theta, low alpha, high alpha and low beta.
+
+```math
+\begin{aligned}
+\mathrm{Global\ RMS} &= \sqrt{\frac{1}{8}\sum_{b=1}^{8} Z_b^2} \\[6pt]
+\mathrm{Core\ RMS} &= \sqrt{\frac{1}{4}\sum_{b \in C} Z_b^2} \\[6pt]
+\mathrm{Core\ Max} &= \max_{b \in C}\left|Z_b\right|
+\end{aligned}
+```
+
+**3. Decision.** An alert requires two consecutive valid windows, $k-1$ and $k$:
+
+```math
+\mathrm{Alert}_k \iff \min\left(\mathrm{Core\ Max}_{k-1},\ \mathrm{Core\ Max}_{k}\right) \ge 2.87
+```
+
+| Score | Purpose |
+|---|---|
+| Core Max | Makes the alert decision |
+| Core RMS | Describes the combined deviation of the four core bands |
+| Global RMS | Describes the combined deviation of all eight bands |
+
+- The absolute value is used, so increases and decreases both count.
+- The two windows do not have to exceed the threshold in the same band.
+- A gap of more than 15 seconds, or a missing window, resets the count.
+- The 2.87 threshold is an experimental setting. It is not clinically validated.
+
+<a id="ai"></a>
+
+## AI-Powered Feedback
+
+The ESP32 decides **whether** to suggest a break. Studio decides **what kind** of suggestion fits, and Gemini writes the sentence.
+
+| Studio checks the pre-alert measurement in this order | Break topic |
+|---|---|
+| High beta and at least one gamma band have Z ≥ 2.87 | Relax shoulders and hands |
+| Low or high alpha has Z ≥ 2.87 | Look into the distance |
+| Theta has Z ≥ 2.87 | Split the task into a small step |
+| None of the above, or a manual alert | General break |
+
+| Stage | Behavior |
+|---|---|
+| Alert | Studio requests a two-sentence Turkish suggestion for the selected topic |
+| TFT | A sentence of up to 55 characters is sent to the device and scrolls on the break screen |
+| Voice | Edge TTS reads the same short sentence in Turkish on the computer |
+| Session end | Studio calculates the summary locally, then asks Gemini for a study plan on one general technique |
+
+Gemini is used through its public API. It was not fine-tuned or trained for this project. The code currently names `gemini-3.5-flash-lite` as the main model and `gemini-3.1-flash-lite` as the backup.
+
+<details>
+<summary><strong>Error handling and fallback behavior</strong></summary>
+
+| Situation | Behavior |
+|---|---|
+| Gemini error or unusable text | Up to three attempts, switching to the backup model. No new attempt starts after 10 seconds |
+| Authentication or quota error (401, 403, 429) | Attempts stop and the error appears in Studio |
+| All attempts fail | No suggestion is sent. The device keeps its standard break screen |
+| No API key | Measurement and recording continue. Suggestions and speech are off |
+| Edge TTS error | The written suggestion remains available |
+| Late suggestion | Discarded if the break has already changed or ended |
+| No study plan | The report is saved with the local measurement summary |
+
+</details>
+
+**Studio must be running** for charts, recording, suggestions, speech and the final report. Without it, the ESP32 can still calibrate, detect deviations and show the standard break screen. Suggestions depend on internet access and on the availability and quota of the external services.
+
+The data sent to these services is described under [Security and Privacy](#security).
+
+<a id="challenges"></a>
+
+## Engineering Challenges and Solutions
+
+| Problem | Root cause | Engineering solution | Outcome |
+|---|---|---|---|
+| Device restarted when Bluetooth started after a TLS connection | Free heap had dropped by about 46 KB after the TLS connection; low heap is the likely cause | Moved to BearSSL with bounded 4,096-byte receive and 1,024-byte transmit buffers | Bluetooth and cloud ran together in the tested configuration |
+| Wi-Fi, TLS and Bluetooth Classic share limited memory | All need heap during startup | Bluetooth waits for MQTT, or starts after 45 seconds; heap is logged at each stage | Controlled startup order |
+| A 2,308-byte allocation failure during a test | Not identified; fragmentation has not been confirmed or ruled out | Allocation-failure hook and logs for free, minimum and largest heap block | **Open** |
+| Device and computer on different networks, or connection drops | Both sides need a broker reachable from any network | EMQX Cloud, automatic reconnection and decoded error messages | Works across networks; telemetry sent while offline is lost |
+| Corrupted or partial EEG packets | Bluetooth SPP is a byte stream without message boundaries | State-machine parser with length and checksum validation | Invalid packets do not change the data; covered by self-tests |
+| Bands looked fresh while Poor Signal was 200 | Data freshness and sensor contact are independent | Both conditions are checked before a sample is accepted | Such samples stay out of calibration |
+| Gemini or speech service unavailable | External network, quota or service failure | Time limits, backup model and local summary | The local decision is unaffected; a suggestion may be missing |
+| A suggestion could arrive for the wrong break | Text is generated asynchronously | Session ID and alert number are matched on both sides | Late suggestions are discarded |
+
+### TLS memory comparison
+
+| TLS setup | Observed heap difference after MQTT/TLS connection |
+|---|---:|
+| Initial implementation | about 46 KB |
+| BearSSL implementation | about 11.6 KB |
+| **Difference** | **about 75% lower** |
+
+These figures are heap differences observed in specific connection tests. They describe the connection only. They do not mean that total device memory use fell by 75%.
+
+### Remaining stability issues
+
+In one test the display stayed on the break screen and the charts stopped. Sending `n` resumed the session with calibration still at 18/18. The 2,308-byte allocation failure occurred in the same test, but there is not enough evidence to link the two events.
+
+<a id="results"></a>
+
+## Experimental Results
+
+These values come from serial monitor output recorded in a live session with **one participant**. They are separate from the sample data in the interface previews.
+
+![Core Max in five selected windows compared with the 2.87 threshold. Only the first eyes-closed trial exceeds it](Images/live-trial-en.png)
+
+| Activity | Core Max | Device state |
+|---|---:|---|
+| Reading, 60 s | 1.75 | No alert |
+| Reading, 120 s | 1.19 | No alert |
+| Eyes closed, first trial | 3.29 | Alert |
+| Short video | 1.76 | No alert |
+| Eyes closed, repeat | 0.68 | No alert |
+
+Each bar is one valid 10-second window, not an average for the activity.
+
+- **Baseline deviation.** The selected reading and video windows stayed between 1.19 and 1.76.
+- **Alpha change and threshold crossing.** In the first eyes-closed trial, the high-alpha Z-score reached 3.2852. The device recorded two consecutive crossings and raised an alert. The suggestion was heard on the computer.
+- **Later windows.** Core Max was below the threshold in the selected video and repeat windows. This is not evidence that a break caused recovery.
+- **Repeatability.** The repeated eyes-closed trial did not raise an alert, so the same action did not produce the same response each time.
+
+The session shows that the chain works from measurement to spoken feedback. It does not measure detection accuracy. No independent attention or performance measure was collected, and no statistical test was performed.
+
+<a id="installation"></a>
+
+## Installation and Configuration
+
+You need the [hardware above](#hardware), the Arduino IDE, Python 3, an EMQX Cloud deployment and, for suggestions, a Gemini API key.
 
 ```bash
 git clone https://github.com/MehmetErdemMorgul/SuddMind.git
 cd SuddMind
 ```
 
-### 1. EMQX Cloud
+<details>
+<summary><strong>1. EMQX Cloud</strong></summary>
 
-1. Create an EMQX Cloud deployment with TLS support and note the server address. The code uses port 8883.
-2. Create two separate users, one for the ESP32 and one for Studio.
+1. Create a deployment with TLS on port 8883 and note its address.
+2. Create one user for the ESP32 and another for Studio.
 3. Download the CA certificate.
-
-To restrict access, give each user only these permissions:
+4. Limit each user to the topics it needs:
 
 | User | Publish | Subscribe |
 |---|---|---|
-| ESP32 | `suddmind/{device_id}/telemetry` | `suddmind/{device_id}/feedback` |
-| Studio | `suddmind/{device_id}/feedback` | `suddmind/{device_id}/telemetry` |
+| ESP32 | `suddmind/YOUR_DEVICE_ID/telemetry` | `suddmind/YOUR_DEVICE_ID/feedback` |
+| Studio | `suddmind/YOUR_DEVICE_ID/feedback` | `suddmind/YOUR_DEVICE_ID/telemetry` |
 
-### 2. ESP32
+The device ID is created on first boot, so complete the topic permissions after uploading the firmware.
 
-Install the ESP32 board package and these libraries in the Arduino IDE:
+</details>
 
-- Adafruit GFX Library
-- Adafruit ST7735 and ST7789 Library
-- PubSubClient
-- ESP_SSLClient
+<details>
+<summary><strong>2. ESP32 firmware</strong></summary>
 
-Fill in the fields in `Script/SuddMind/Secrets.h`. The placeholders and code comments are in Turkish:
+1. Install the ESP32 board package in the Arduino IDE and select **ESP32 Dev Module**.
+2. Install **Adafruit GFX Library**, **Adafruit ST7735 and ST7789 Library**, **PubSubClient** and **ESP_SSLClient**.
+3. Open `Script/SuddMind/SuddMind.ino`.
+4. Fill in `Secrets.h`. The placeholders in the source file are in Turkish:
 
-| Field | Value |
-|---|---|
-| `WIFI_SSID` | Name of your 2.4 GHz Wi-Fi network |
-| `WIFI_PASSWORD` | Wi-Fi password |
-| `EEG_BT_ADDRESS` | MAC address of the headset, as `AA:BB:CC:DD:EE:FF` |
-| `MQTT_HOST` | EMQX server address, without `mqtts://` or the port |
-| `MQTT_USERNAME` | MQTT user created for the ESP32 |
-| `MQTT_PASSWORD` | Password for that user |
-
-The default `EEG_BT_PIN` value, `0000`, is the pairing key given in the NeuroSky protocol.
-
-In `Script/SuddMind/Certificate.h`, replace the block containing `EMQX_SERTIFIKANIZI_GIRIN` ("enter your EMQX certificate") with the full CA certificate. Keep the `BEGIN` and `END` lines.
-
-Upload the code, open the serial monitor at **115200 baud** and restart the board. Note the 16-character device ID in this line:
-
-```text
-Telemetry Topic: suddmind/<device_id>/telemetry
+```cpp
+#define WIFI_SSID      "YOUR_WIFI_SSID"        // 2.4 GHz network
+#define WIFI_PASSWORD  "YOUR_WIFI_PASSWORD"
+#define EEG_BT_ADDRESS "YOUR_HEADSET_ADDRESS"  // AA:BB:CC:DD:EE:FF
+#define MQTT_HOST      "YOUR_MQTT_HOST"        // no mqtts:// and no port
+#define MQTT_USERNAME  "YOUR_MQTT_USERNAME"    // ESP32 user
+#define MQTT_PASSWORD  "YOUR_MQTT_PASSWORD"
 ```
 
-The ID is generated on first boot and kept in the board's permanent storage.
+5. In `Certificate.h`, replace the placeholder block with the full CA certificate, including the `BEGIN` and `END` lines.
+6. Upload the firmware, open the serial monitor at **115200 baud** and restart the board.
+7. Copy the 16-character device ID from this line:
 
-### 3. SuddMind Studio
+```text
+Telemetry Topic: suddmind/YOUR_DEVICE_ID/telemetry
+```
 
-Install the required packages with Python 3:
+If the sketch does not fit, choose a partition scheme with a larger application area under **Tools > Partition Scheme**.
+
+</details>
+
+<details>
+<summary><strong>3. SuddMind Studio</strong></summary>
 
 ```bash
 pip install "paho-mqtt>=2" matplotlib google-genai edge-tts pygame-ce
 ```
 
-The interface uses Tkinter, which comes with the standard Python installer on Windows. The interface itself is in Turkish.
+Fill in the settings at the top of `Script/SuddMindStudio/main.py`:
 
-Fill in the fields at the top of `Script/SuddMindStudio/main.py`:
-
-| Field | Value |
+| Setting | Value |
 |---|---|
-| `BROKER` | Same server address as `MQTT_HOST` |
-| `ROOT_CA` | Same certificate as in `Certificate.h` |
-| `USERNAME` | MQTT user created for Studio |
-| `TOPIC` | Telemetry topic shown in the serial monitor |
+| `BROKER` | `YOUR_MQTT_HOST` |
+| `ROOT_CA` | The same CA certificate used on the ESP32 |
+| `USERNAME` | The MQTT user created for Studio |
+| `TOPIC` | `suddmind/YOUR_DEVICE_ID/telemetry` |
 
-The MQTT password and Gemini API key do not go in the code. Studio asks for them at startup. To skip the prompts, set environment variables in PowerShell:
+Studio asks for the MQTT password and Gemini API key at startup. To avoid the prompts, set them for the current PowerShell window:
 
 ```powershell
 $env:SUDDMIND_MQTT_PASSWORD = "YOUR_MQTT_PASSWORD"
 $env:GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"
 ```
 
-They only last for the current PowerShell window. Without a Gemini key, measurement and recording still work, but AI and voice tips are turned off.
+</details>
 
-<a id="en-usage"></a>
+<a id="usage"></a>
 
-## 🎮 Usage
+## Usage and Serial Commands
 
-1. Switch on the headset and put it on. Make sure the forehead sensor and ear clip touch the skin.
-2. Power the ESP32. Bluetooth starts once MQTT is connected, or after 45 seconds if it cannot connect.
+1. Put on the headset. The forehead sensor and ear clip must touch the skin.
+2. Power the ESP32 and wait for the connection icons.
 3. Start Studio:
 
    ```bash
@@ -263,775 +502,263 @@ They only last for the current PowerShell window. Without a Gemini key, measurem
    ```
 
 4. Send `s` in the serial monitor to start a session.
-5. Work normally until calibration reaches 18/18. This takes about 3 minutes with uninterrupted data.
-6. After a break alert, send `n` to continue.
-7. Send `e` to end the session. Keep Studio open until the report and study plan are ready.
+5. Work normally until calibration reaches 18/18.
+6. After a break, send `n` to continue.
+7. Send `e` to finish, and keep Studio open until the report is ready.
 
-### Serial commands
+Commands are single **lowercase** letters.
 
-| Command | Action | Command | Action |
-|---|---|---|---|
-| `s` | Start session | `l` | Calibration and ML status |
-| `a` | Manual break alert | `v` | Overall system status |
-| `n` | Resume after a break | `h` | Memory status |
-| `e` | End session | `t` | EEG parser test |
-| `r` | Return to home screen | `f` | Feature extractor test |
-| `b` | Bluetooth status | `m` | ML test |
-| `g` | EEG status | `i` | ML integration test |
-| `p` | Last measurement window | | |
+| Command | Session control | Command | Status and tests |
+|:---:|---|:---:|---|
+| `s` | Start a session | `v` | Overall system status |
+| `a` | Trigger a break manually | `h` | Heap status |
+| `n` | Resume after a break | `b` | Bluetooth status |
+| `e` | End the session | `g` | EEG parser status |
+| `r` | Return to the welcome screen | `p` | Last feature window |
+| | | `l` | Calibration and score status |
+| | | `t` | EEG parser self-test |
+| | | `f` | Feature extractor self-test |
+| | | `m` | Anomaly model self-test |
+| | | `i` | Feature-to-model integration test |
 
-`r` does not create a report. Send `e` first to get one.
+`r` does not create a report. Use `e` first.
 
-<a id="en-mqtt"></a>
+<details>
+<summary><strong>Troubleshooting</strong></summary>
 
-## 📡 MQTT messages
+Device and Studio messages are in Turkish and are shown here as they appear.
 
-![Telemetry and feedback paths between the ESP32, EMQX Cloud and SuddMind Studio](Images/mqtt-links-en.png)
+| Symptom | Check |
+|---|---|
+| `Gecersiz EEG adresi` (invalid EEG address) | Headset address format |
+| `Sertifika yüklenemedi` (certificate not loaded) | `ROOT_CA` still contains the placeholder |
+| TCP or TLS error on the ESP32 | Broker address, certificate and internet access |
+| MQTT connected but no data | Device ID in `TOPIC` and broker permissions |
+| `Zayıf temas` (weak contact) or `Sinyal yok` (no signal) | Forehead sensor, ear clip and headset battery |
+| Calibration does not progress | Poor Signal must be 0 without interruptions |
+| Device stays on the break screen | Send `n` |
+| Restart when Bluetooth starts | Heap status with `h` |
+
+</details>
+
+<a id="mqtt"></a>
+
+## MQTT Communication
 
 | Topic | Direction | Content |
 |---|---|---|
-| `suddmind/{device_id}/telemetry` | ESP32 → Studio | Bands, signal quality, calibration, scores and session state |
-| `suddmind/{device_id}/feedback` | Studio → ESP32 | Session ID, alert count and a tip of up to 55 characters |
+| `suddmind/{device_id}/telemetry` | ESP32 to Studio | Bands, signal quality, calibration, scores and session state |
+| `suddmind/{device_id}/feedback` | Studio to ESP32 | Session ID, alert count and suggestion |
 
-Topic names use lowercase `suddmind` with a double "d". Telemetry is normally sent once per second.
-
-<a id="en-structure"></a>
-
-## 🗂️ Project structure
-
-| Location | Content |
-|---|---|
-| `Articles/` | Research papers behind the project and the NeuroSky protocol |
-| `Images/` | Images used in this README |
-| `Script/SuddMind/` | ESP32 firmware (Arduino) |
-| `Script/SuddMindStudio/` | Desktop application (Python) |
+Both topics use QoS 0 without retained messages. Invalid measurements are sent as `null` instead of estimated values.
 
 <details>
-<summary><strong>ESP32 firmware files</strong></summary>
+<summary><strong>Message examples</strong></summary>
 
-| File | Role |
+Shortened telemetry with example values:
+
+```json
+{
+  "device": "SuddMind",
+  "sequence": 317,
+  "state": "ACTIVE",
+  "session_id": "0123456789abcdef",
+  "duration_s": 300,
+  "warning_count": 0,
+  "eeg_status": "VALID",
+  "signal_quality": 0,
+  "calibration_state": "READY",
+  "calibration_count": 18,
+  "calibration_target": 18,
+  "measurement_valid": true,
+  "anomaly_score": 1.19,
+  "anomaly": false
+}
+```
+
+Feedback:
+
+```json
+{"session_id":"0123456789abcdef","warning_count":1,"tft":"20 saniye uzağa bak."}
+```
+
+The firmware accepts feedback only during a break, and only if the session ID and alert count match.
+
+</details>
+
+<a id="structure"></a>
+
+## Repository Structure
+
+```text
+SuddMind/
+├── Articles/              Research papers and the NeuroSky protocol
+├── Images/                Banner and technical diagrams
+│   ├── Device/            TFT previews and animation
+│   └── Studio/            Studio interface previews
+├── Script/
+│   ├── SuddMind/          ESP32 firmware
+│   └── SuddMindStudio/    Python desktop application
+├── README.md
+└── README.tr.md
+```
+
+<details>
+<summary><strong>Source files</strong></summary>
+
+| Firmware | Responsibility |
 |---|---|
-| `SuddMind.ino` | Main loop, serial commands and module coordination |
-| `Secrets.h` | Wi-Fi, headset and MQTT details (**fill in**) |
-| `Certificate.h` | EMQX CA certificate (**fill in**) |
-| `Config.h` | Pins, display size and update intervals |
-| `BluetoothManager` | Connects to the headset and queues incoming bytes |
-| `EEGManager` | Parses ThinkGear packets and verifies checksums |
-| `FeatureExtractor` | Averages the bands over 10-second windows |
-| `MLManager` | Calibration, Z-scores and deviation decision |
-| `SessionManager` | Session states: idle, active, break, finished |
+| `SuddMind.ino` | Main loop, serial commands and coordination |
+| `BluetoothManager` | Headset connection in a FreeRTOS task and byte queue |
+| `EEGManager` | ThinkGear packet parsing |
+| `FeatureExtractor` | 10-second windows and features |
+| `MLManager` | Calibration, scores and decision |
+| `SessionManager` | Idle, active, break and finished states |
 | `WiFiManager`, `MQTTManager` | Network, telemetry and feedback |
-| `DisplayManager` | TFT screens and scrolling tip |
+| `DisplayManager` | Embedded fonts, screens and scrolling text |
 | `EEGData.h`, `EEGTelemetry.h` | Shared data structures |
+| `Config.h` | Pins and intervals |
+| `Secrets.h`, `Certificate.h` | Credentials and CA certificate; must be filled in |
+
+| Studio | Responsibility |
+|---|---|
+| `main.py` | Interface, MQTT, charts, records and reports |
+| `AIManager.py` | Break topic selection and Gemini requests |
+| `VoiceManager.py` | Turkish speech with Edge TTS |
+| `mqtt_config.json` | Old topic setting; not read by the current code |
 
 </details>
 
-<details>
-<summary><strong>SuddMind Studio files</strong></summary>
+<a id="testing"></a>
 
-| File | Role |
-|---|---|
-| `main.py` | Interface, MQTT, charts, recording and session report (**fill in settings**) |
-| `AIManager.py` | Picks the break type and asks Gemini for tips and plans |
-| `VoiceManager.py` | Speaks the tip in Turkish with Edge TTS |
-| `mqtt_config.json` | Old topic setting. The current code does not read it |
-| `oturumlar/` | Session records and analyses |
+## Testing and Validation
 
-</details>
-
-<a id="en-privacy"></a>
-
-## 🔒 Records and privacy
-
-| File | Content |
-|---|---|
-| `oturumlar/Oturum N.json` | Session summary, measurements, events and statistics |
-| `oturumlar/kayit_gunlugu/Oturum N.jsonl` | Log of incoming packets |
-| `oturumlar/Oturum N - Analiz.txt` | Session report and study plan |
-
-- EEG measurements pass through EMQX Cloud and are stored on the computer.
-- Gemini receives a general tip or study-technique topic, not measurement values. That topic is based on the break type chosen from the measurement. Edge TTS only receives the text to be spoken.
-- EEG recordings are personal data. Remove the `oturumlar/` folder before sharing the project.
-- Never share filled-in copies of `Secrets.h` or `main.py`. The ESP32 serial log also contains the Wi-Fi name, IP addresses and device ID.
-
-<a id="en-tests"></a>
-
-## 🧪 Tests
-
-To test the EEG evaluation logic without internet or an API key:
-
-```bash
-cd Script/SuddMindStudio
-python AIManager.py --offline
-```
-
-Use `python VoiceManager.py` to try the voice output. It needs internet access. The on-device tests run with the `t`, `f`, `m` and `i` commands.
-
-<a id="en-science"></a>
-
-## 📚 Scientific background
-
-The six papers and the NeuroSky protocol in `Articles/` inform how the project measures and interprets EEG. The folder also includes a Turkish translation of Li et al.
-
-### What do the studies say about each band?
-
-| Study | Theta | Alpha | Beta |
-|---|---|---|---|
-| **Tanaka 2012**, after a hard task | ↑ Midline | ↓ Posterior areas | ↓ Parietal area |
-| **Trejo 2015**, during a long task | ↑ Frontal area | ↑ Parietal area | No clear effect |
-| **Li 2020**, at rest (relative power) | ↑ Central area | Low alpha ↑, high alpha ↓ | Significant change in the temporal area |
-
-Theta rises in all three studies. The direction of alpha varies with the task, the state of the eyes and the sub-band. SuddMind therefore tracks low and high alpha separately, considers deviation in both directions and never infers a mental state from a single band.
-
-### Inside the studies
-
-<details>
-<summary><strong>Tanaka et al. (2012):</strong> The EEG trace of fatigue depends on the task</summary>
-
-- **Method:** 18 healthy men performed 0-back and 2-back tasks on separate days, in four 30-minute blocks. EEG was recorded from 11 electrodes with eyes closed.
-- **Finding:** Mental fatigue scores rose after both tasks (0-back: 15.2 → 50.9, 2-back: 13.2 → 47.0). EEG changed only after the harder 2-back task.
-- **Ratios:** After 2-back, theta/beta rose from 1.89 to 2.26 at Fz and from 1.62 to 1.97 at Pz. Theta/alpha did not change.
-- **Link to SuddMind:** EEG may not change even when a person feels tired, so no alert does not mean no fatigue. This study also converted power values to a logarithmic scale.
-
-[Paper](https://doi.org/10.1186/1744-9081-8-48)
-
-</details>
-
-<details>
-<summary><strong>Trejo et al. (2015):</strong> Personal models can track fatigue as it develops</summary>
-
-- **Method:** Participants did mental arithmetic for up to 3 hours. Of the 22 who met the inclusion criteria, 16 were analyzed.
-- **Finding:** Frontal theta power rose by 29% and parietal alpha power by 44%. Response time increased from 6.7 to 7.9 seconds, while accuracy did not change significantly.
-- **Classification:** Personal models separated 13-second EEG segments with 91% to 100% accuracy in 14 people.
-- **Timing:** The shift toward fatigue began at 15–30 minutes. Most people entered the fatigued region after about 60 minutes.
-- **Link to SuddMind:** It shows the value of personalization. The authors also note that models can be unstable from day to day. SuddMind rebuilds the baseline in every session.
-
-[Paper](https://doi.org/10.4236/psych.2015.65055)
-
-</details>
-
-<details>
-<summary><strong>Li et al. (2020):</strong> Low and high alpha deserve separate treatment</summary>
-
-- **Method:** 20 men solved 200 arithmetic problems in 100 minutes. The 19-channel EEG of 18 of them was studied at rest and during the task.
-- **Finding:** At rest, relative low alpha (8–10 Hz) rose while high alpha (10–13 Hz) fell. During the task, the change in high alpha was not significant.
-- **Metric:** Relative power was more sensitive than absolute power. Delta was not interpreted in detail because it overlaps with eye artifacts.
-- **Link to SuddMind:** Low and high alpha get separate Z-scores, and delta is left out of the alert decision. Studio also stores relative band powers. NeuroSky's alpha limits are not identical to those in the paper.
-
-[Paper](https://doi.org/10.1186/s12868-020-00569-1)
-
-</details>
-
-<details>
-<summary><strong>Yang et al. (2026):</strong> Eyes open or closed changes the outcome</summary>
-
-- **Method:** 14 students were measured with 8-channel EEG during an intense four-day design contest and again after recovery.
-- **Sleep:** Average sleep fell from 390 to 191 minutes during the contest and rose to 479 minutes in the recovery period.
-
-| Recording | Accuracy, fatigued vs. recovered |
-|---|---:|
-| Eyes closed | 90.37% |
-| Eyes open | 86.54% |
-| Both combined | 93.85% |
-
-- **Relation to sleep:** The model's alertness score rose with sleep duration (rₛ = 0.494) and fell as sleepiness scores increased (rₛ = −0.358).
-- **Link to SuddMind:** Eyes open and eyes closed are different measurement conditions. The eyes-closed alert in the live trial should be read with that in mind. The authors state that generalization to new people is limited.
-
-[Paper](https://doi.org/10.31083/JIN49347)
-
-</details>
-
-<details>
-<summary><strong>Aricò et al. (2016):</strong> Support that switches on past a personal threshold</summary>
-
-- **Method:** The workload of 12 air traffic control students was estimated live from frontal theta and parietal alpha. The system was calibrated to each person with 3-minute easy and hard tasks.
-- **Stability:** A 30-second moving average smoothed the score. Offline classification accuracy was 75 ± 10%.
-- **Finding:** Support was triggered more often in hard segments (p = 0.04). EEG-based workload fell (p = 0.04) and performance improved (p = 0.045). The difference in self-reported workload was not significant (p = 0.068).
-- **Link to SuddMind:** It follows a similar loop: personal calibration, a threshold and support when needed. SuddMind requires two consecutive windows to reduce momentary spikes.
-
-[Paper](https://doi.org/10.3389/fnhum.2016.00539)
-
-</details>
-
-<details>
-<summary><strong>Enriquez-Geppert et al. (2017):</strong> How should a feedback system be designed?</summary>
-
-The review splits a neurofeedback system into five parts. In SuddMind they map to:
-
-| Part | In SuddMind |
-|---|---|
-| Data acquisition | NeuroSky and `BluetoothManager` |
-| Preprocessing | `EEGManager` and signal quality checks |
-| Feature extraction | `FeatureExtractor` and `MLManager` |
-| Feedback | TFT display and voice |
-| Learner | The user |
-
-SuddMind is still not neurofeedback training. The review cites a recommendation to keep the delay between brain activity and feedback within 250–350 milliseconds, while SuddMind waits for two 10-second windows and suggests a break. The advice on control groups, random assignment and artifact handling is useful for future experiments.
-
-[Paper](https://doi.org/10.3389/fnhum.2017.00051)
-
-</details>
-
-<details>
-<summary><strong>NeuroSky (2015):</strong> MindSet Communications Protocol</summary>
-
-`EEGManager` parses packets according to this document. Each packet starts with two `0xAA` bytes, carries up to 169 bytes of data and ends with a checksum.
-
-| Code | Data |
-|---|---|
-| `0x02` | Poor Signal |
-| `0x04` | Attention |
-| `0x05` | Meditation |
-| `0x80` | Raw EEG, 16-bit |
-| `0x83` | Eight band powers, 24 bytes |
-
-Attention and Meditation are read but not used in the alert decision.
-
-</details>
-
-> The accuracy figures from these studies do not apply to SuddMind. They used multichannel EEG, different tasks and different methods.
-
-<a id="en-limits"></a>
-
-## 🧭 Limits and next step
-
-- **Single channel:** The headset measures from the forehead. Eight bands do not mean eight brain regions, and the parietal or occipital findings in the papers cannot be tested directly with it.
-- **Noise:** Blinks, muscle movement, weak contact and electrical noise affect the result. A Poor Signal value of 0 does not guarantee that all artifacts are gone.
-- **Threshold:** 2.87 has not been validated on a labeled dataset.
-- **Sample:** The live results come from one participant.
-
-To measure accuracy, the tasks should be repeated with different participants, task start times should be recorded, and alerts should be compared with independent performance measures such as reading comprehension questions.
-
-<a id="en-trouble"></a>
-
-## 🩺 Troubleshooting
-
-Device and Studio messages are in Turkish, so they are shown here as they appear.
-
-| Symptom | What to check |
-|---|---|
-| `Gecersiz EEG adresi` (invalid EEG address) | `EEG_BT_ADDRESS` must look like `AA:BB:CC:DD:EE:FF` |
-| "Sertifika yüklenemedi" in Studio (certificate not loaded) | Replace the `ROOT_CA` placeholder with the real certificate |
-| TCP or TLS error on the ESP32 | `MQTT_HOST`, certificate and internet connection |
-| MQTT connected but no data | Device ID in `TOPIC` and EMQX permissions |
-| "Zayıf temas" (weak contact) or "Sinyal yok" (no signal) | Forehead sensor, ear clip and headset battery |
-| Calibration does not progress | Poor Signal must be 0 and data must not be interrupted |
-| Screen stuck on break, charts stopped | Send `n` in the serial monitor |
-| Board restarts when Bluetooth starts | Check free memory with `h` |
-
-<p align="right"><a href="#english">⬆ Back to top</a></p>
-
-<br>
-
----
-
-<br>
-
-<a id="turkce"></a>
-
-<p align="center">
-  <img src="Images/hero-tr.svg" alt="SuddMind: Mola vaktini beyin dalgaların söylesin" width="100%">
-</p>
-
-<h1 align="center">🧠 SuddMind: Mola Vaktini Beyin Dalgaların Söylesin ⚡</h1>
-
-<p align="center">
-  <strong>Kişisel referansını öğrenen, sapmayı fark eden ve sana nefes aldıran EEG destekli çalışma arkadaşı.</strong>
-</p>
-
-<p align="center">
-  <a href="#english">🇬🇧 English</a> &nbsp;•&nbsp; <strong>🇹🇷 Türkçe</strong>
-</p>
-
-<p align="center">
-  <a href="#tr-nasil">Nasıl çalışır?</a> • <a href="#tr-bantlar">EEG bantları</a> • <a href="#tr-karar">Uyarı kararı</a> • <a href="#tr-sonuclar">Sonuçlar</a> • <a href="#tr-donanim">Donanım</a> • <a href="#tr-kurulum">Kurulum</a> • <a href="#tr-kullanim">Kullanım</a><br>
-  <a href="#tr-mqtt">MQTT</a> • <a href="#tr-klasor">Klasörler</a> • <a href="#tr-gizlilik">Gizlilik</a> • <a href="#tr-testler">Testler</a> • <a href="#tr-bilim">Bilim</a> • <a href="#tr-sinirlar">Sınırlar</a> • <a href="#tr-sorun">Sorun giderme</a>
-</p>
-
-Bir kişi metin okurken ölçülen EEG değerleri, gözlerini kapattığında veya başka bir etkinliğe geçtiğinde ne kadar değişir? SuddMind bu soruyu incelemek için her oturumun başında kişiye özel bir referans oluşturur ve sonraki ölçümleri bununla karşılaştırır.
-
-| | |
-|---|---|
-| 🎧 **Ölçüm** | Alından tek kanal, 8 EEG bandı |
-| 🎯 **Kalibrasyon** | 18 geçerli pencere, en az 3 dakika |
-| ⚙️ **Karar** | ESP32 üzerinde, art arda iki 10 saniyelik pencereyle |
-| 💬 **Geri bildirim** | TFT ekranda kısa metin, bilgisayarda Türkçe ses |
-| 📊 **Kayıt** | Her oturum için ayrı JSON dosyası ve analiz raporu |
-
-> [!IMPORTANT]
-> SuddMind tıbbi bir cihaz değildir. Bir uyarı yalnızca kişisel EEG referansından sapma olduğunu gösterir. Dikkat kaybını, yorgunluğu veya stresi tek başına kanıtlamaz.
-
-<a id="tr-nasil"></a>
-
-## 🚀 Nasıl çalışır?
-
-![SuddMind sistem mimarisi: NeuroSky, ESP32, EMQX Cloud ve SuddMind Studio arasındaki veri akışı](Images/sistem-mimarisi.png)
-
-1. **Başlık ölçer.** NeuroSky MindWave Mobile 2, bant güçlerini ve sinyal kalitesini Bluetooth ile ESP32'ye gönderir.
-2. **ESP32 karar verir.** Paketleri doğrular, 10 saniyelik pencerelerde özetler ve kişisel referanstan sapmayı hesaplar.
-3. **Studio gösterir ve kaydeder.** Ölçümler EMQX Cloud üzerinden bilgisayara ulaşır. Grafikler canlı çizilir, oturum diske yazılır.
-4. **Öneri geri döner.** Uyarı gelince Studio, Gemini'den kısa bir öneri ister. Öneri bilgisayarda seslendirilir ve cihazın ekranında kayar.
-5. **Oturum raporlanır.** Oturum bitince ölçüm özeti ve bir sonraki çalışma için plan hazırlanır.
-
-Eşik hesabı cihazda yapıldığı için uyarı kararı Gemini'ye bağlı değildir. ESP32 ile bilgisayar farklı ağlarda da olabilir.
-
-<a id="tr-bantlar"></a>
-
-## 🌊 Ölçülen EEG bantları
-
-NeuroSky başlığı saniyede yaklaşık bir kez sekiz bandın gücünü bildirir. Bant aralıkları NeuroSky iletişim protokolünden alınmıştır.
-
-| Bant | Aralık | Uyarı kararında | Yorumlarken dikkat |
-|---|---|:---:|---|
-| Delta | 0,5 – 2,75 Hz | – | Göz kırpma ve göz hareketinden etkilenir |
-| Teta | 3,5 – 6,75 Hz | ✓ | Zihinsel çaba, çalışma belleği ve uykululukla değişebilir |
-| Alt alfa | 7,5 – 9,25 Hz | ✓ | Üst alfadan farklı yönde değişebilir |
-| Üst alfa | 10 – 11,75 Hz | ✓ | Gözlerin açık veya kapalı olmasından etkilenir |
-| Alt beta | 13 – 16,75 Hz | ✓ | Görev sırasındaki zihinsel etkinlikle değişebilir |
-| Üst beta | 18 – 29,75 Hz | – | Kas etkinliğinden de etkilenebilir |
-| Alt gama | 31 – 39,75 Hz | – | Kas kaynaklı gürültüye duyarlıdır |
-| Orta gama | 41 – 49,75 Hz | – | Yüz, alın ve çene kaslarından etkilenebilir |
-
-Bu değerlerin birimi yoktur. Yalnızca birbirleriyle ve kendi geçmişleriyle karşılaştırıldıklarında anlam taşırlar. Başlık ayrıca saniyede 512 ham EEG örneği ve bir **Poor Signal** değeri gönderir. Bu değer 0 ise gürültü saptanmamıştır, 200 ise sensör tene değmiyordur.
-
-Studio bantlardan şu oranları da hesaplar veya gösterir:
-
-| Oran | Hesap |
-|---|---|
-| Teta / beta | Teta ÷ (alt beta + üst beta) |
-| Teta / alfa | Teta ÷ (alt alfa + üst alfa) |
-| Engagement Index | Beta ÷ (alfa + teta) |
-
-Oranlar yardımcı bilgidir ve uyarı kararına girmez.
-
-<a id="tr-karar"></a>
-
-## 🎯 Uyarı kararı
-
-![EEG ölçümünden mola kararına giden beş adım: ölçüm, pencere, kalibrasyon, izleme ve karar](Images/karar-akisi.png)
-
-1. **Ölçüm:** Yalnızca güncel ve Poor Signal değeri 0 olan veriler kabul edilir. Bluetooth bağlantısının açık olması tek başına yeterli değildir.
-2. **Pencere:** Her 10 saniyede en az 8 geçerli bant örneği aranır ve ortalamaları alınır.
-3. **Kalibrasyon:** İlk 18 geçerli pencereden kişisel ortalama ve standart sapma çıkarılır. Hesap, tüm veriyi bellekte tutmayan Welford algoritmasıyla yapılır.
-4. **İzleme:** Her yeni pencerede sekiz bandın Z skoru hesaplanır.
-5. **Karar:** Teta, alt alfa, üst alfa ve alt beta içindeki en büyük mutlak Z değerine **Core Max** denir. Core Max art arda iki pencerede en az 2,87 olursa uyarı verilir.
-
-```text
-x = log10(1 + bant gücü)
-Z = (x − kişisel ortalama) / max(standart sapma, 0,05)
-```
-
-Z'nin artı veya eksi olması iyi ya da kötü performans anlamına gelmez. Yalnızca değerin referansın üstünde veya altında olduğunu gösterir. 2,87 bu prototip için seçilmiş deneysel bir eşiktir.
-
-### Öneri nasıl seçilir?
-
-Studio, uyarıdan hemen önceki ölçümde aşağıdaki koşulları sırayla dener:
-
-| Koşul | Öneri türü |
-|---|---|
-| Üst beta ile gama bantlarından en az birinde Z ≥ 2,87 | Omuzları ve duruşu gevşetme |
-| Alt veya üst alfada Z ≥ 2,87 | Uzağa bakma |
-| Tetada Z ≥ 2,87 | Görevi küçük adımlara bölme |
-| Diğer sapmalar | Genel mola |
-
-<a id="tr-sonuclar"></a>
-
-## 📈 Canlı deneme sonuçları
-
-![Beş seçili pencerede Core Max değerleri. Yalnızca ilk göz kapatma denemesi 2,87 eşiğini aşıyor](Images/canli-deneme.png)
-
-Aynı katılımcı okudu, gözlerini kapattı ve kısa video izledi. Her çubuk tek bir geçerli pencereyi gösterir, etkinliğin ortalaması değildir.
-
-- **Okuma ve video** sırasında seçilen pencerelerde Core Max 1,19 ile 1,76 arasında kaldı, uyarı oluşmadı.
-- **İlk göz kapatma** denemesinde üst alfa Z skoru 3,2852'ye ulaştı. Cihaz art arda iki eşik aşımı kaydedip uyarı verdi ve öneri bilgisayardan duyuldu.
-- **Aynı denemenin tekrarında** Core Max 0,68 oldu ve uyarı oluşmadı.
-
-Sonuçlar ölçümden sesli geri bildirime kadar olan akışın çalıştığını gösterir. Sistemin dikkat kaybını ne kadar doğru yakaladığını göstermez.
-
-### Geliştirme sırasında öğrenilenler
-
-| Konu | Gözlem |
-|---|---|
-| Bellek | İlk TLS denemesi yaklaşık 46 KB bellek kullandı ve Bluetooth başlarken cihaz yeniden başladı. BearSSL ile kullanım yaklaşık 11,6 KB'a indi, iki bağlantı birlikte çalıştı |
-| Sinyal | Bir kayıtta bantlar güncel görünürken Poor Signal 200'dü. Bu yüzden iki koşul birlikte denetlenir |
-| Açık konu | Bir denemede ekran molada kaldı. `n` komutuyla akış sürdü ve kalibrasyon 18/18 korundu. Aynı testte 2.308 baytlık bir bellek ayırma hatası da görüldü, ancak iki olay arasında ilişki kurulamadı |
-
-<a id="tr-donanim"></a>
-
-## 🔌 Donanım
-
-![ESP32 ve ST7735 TFT ekran arasındaki pin bağlantıları](Images/esp32-tft-baglantisi.png)
-
-- ESP32 Dev Module. Kod klasik Bluetooth (SPP) kullandığı için yalnızca BLE destekleyen ESP32 modelleri uygun değildir.
-- NeuroSky MindWave Mobile 2
-- 1,44 inç ST7735 TFT ekran, 128 × 128 piksel, SPI
-- İnternete bağlı ve hoparlörlü bir bilgisayar
-
-<details>
-<summary><strong>Pin tablosu</strong></summary>
-
-| ESP32 | TFT | Açıklama |
+| Test | How to run | Coverage |
 |---|---|---|
-| 3V3 | VCC ve LED | Besleme ve arka aydınlatma. Tek çıkış ikiye ayrılır |
-| GND | GND | Ortak toprak |
-| GPIO 18 | SCK | SPI saat sinyali |
-| GPIO 23 | SDA | SPI verisi (MOSI) |
-| GPIO 14 | A0 | Veri / komut (DC) |
-| GPIO 33 | RESET | Sıfırlama |
-| GPIO 13 | CS | Çip seçimi |
+| Packet parser | `t` on the device | Valid packet, negative raw value, bad checksum, malformed payload |
+| Feature extractor | `f` on the device | Averages and ratios, duplicates, poor signal, data gaps |
+| Anomaly model | `m` on the device | 15 checks, including variance, thresholds, stale data and recovery |
+| Integration | `i` on the device | Mapping of all eight bands into the model |
+| Break topic selection | `python AIManager.py --offline` | Five cases without internet or an API key |
+| Speech | `python VoiceManager.py` | Audio output; needs internet access |
 
-Ekran modülünde MISO bağlantısı yoktur.
+These tests use synthetic inputs and check software behavior. They do not validate the detector against human attention. The repository has no automated build or continuous integration yet.
 
-</details>
+<a id="security"></a>
 
-<a id="tr-kurulum"></a>
+## Security and Privacy
 
-## 🛠️ Kurulum
+| Area | Current implementation |
+|---|---|
+| Transport | MQTT over TLS on port 8883 |
+| Server verification | The ESP32 checks the server against the configured CA using network time. Studio also checks the host name |
+| Authentication | Separate MQTT user names and passwords can be used for the device and Studio |
+| Studio credentials | MQTT password and API key are entered at startup or read from environment variables, not stored in code |
+| Device credentials | Stored as plain text in `Secrets.h` and in the firmware |
+| Session records | Stored locally as unencrypted JSON and text files |
 
-```bash
-git clone https://github.com/MehmetErdemMorgul/SuddMind.git
-cd SuddMind
-```
+| Service | Data it receives |
+|---|---|
+| EMQX Cloud | Band powers, scores and session state |
+| Gemini | Interpretation rules, a general break or study topic and recent suggestions; no EEG values |
+| Edge TTS | The sentence to be spoken |
 
-### 1. EMQX Cloud
+The break topic sent to Gemini is chosen from the EEG scores, so it carries limited indirect information about the measurement. Raw EEG samples are not sent to any cloud service.
 
-1. TLS destekli bir EMQX Cloud dağıtımı oluştur ve sunucu adresini not al. Kod 8883 portunu kullanır.
-2. ESP32 ve Studio için iki ayrı kullanıcı oluştur.
-3. CA sertifikasını indir.
+**Remaining limitations.** Flash encryption is not configured by the project, serial commands have no authentication, and the serial log shows the Wi-Fi name, IP address and device ID. EEG recordings are personal data. Never publish `oturumlar/`, a completed `Secrets.h` or a completed `main.py`. No regulatory compliance is claimed.
 
-Yetkileri sınırlandırmak istersen her kullanıcıya gereken izinler şunlardır:
+<a id="science"></a>
 
-| Kullanıcı | Yayımlama | Abone olma |
+## Scientific Background
+
+These papers inform how the project interprets EEG. They do not validate SuddMind: they used multichannel equipment, controlled tasks and different methods, so their accuracy figures do not apply here.
+
+| Study | Relevant observation | Relation to the project |
 |---|---|---|
-| ESP32 | `suddmind/{cihaz_id}/telemetry` | `suddmind/{cihaz_id}/feedback` |
-| Studio | `suddmind/{cihaz_id}/feedback` | `suddmind/{cihaz_id}/telemetry` |
+| Tanaka et al. (2012) | A demanding 2-back task raised midline theta and lowered posterior alpha and beta. An easier task produced no EEG change, although participants reported fatigue | EEG change depends on the task, so no alert does not mean no fatigue |
+| Trejo et al. (2015) | Frontal theta rose by 29% and parietal alpha by 44% during prolonged arithmetic. Individual models separated alert and fatigued periods | Supports comparing people with their own baseline |
+| Li et al. (2020) | At rest, relative low alpha rose while high alpha fell | Supports tracking the two alpha sub-bands separately |
+| Yang et al. (2026) | Fatigue classification reached 90.37% with eyes closed and 86.54% with eyes open | Eye state is part of the measurement condition |
+| Aricò et al. (2016) | Support triggered by an individual EEG workload threshold reduced workload in air traffic control simulations | A comparable pattern of calibration, threshold and support |
+| Enriquez-Geppert et al. (2017) | Reviews feedback system design, artifacts, individualization and control groups | Guides future study design; SuddMind is not neurofeedback training |
 
-### 2. ESP32
+**Supported by the literature:** personal differences matter, theta and alpha can change during demanding work, and the direction of alpha change depends on conditions.
 
-Arduino IDE'ye ESP32 kart paketini ve şu kütüphaneleri kur:
-
-- Adafruit GFX Library
-- Adafruit ST7735 and ST7789 Library
-- PubSubClient
-- ESP_SSLClient
-
-`Script/SuddMind/Secrets.h` içindeki alanları doldur:
-
-| Alan | Yazılacak değer |
-|---|---|
-| `WIFI_SSID` | 2,4 GHz WiFi ağının adı |
-| `WIFI_PASSWORD` | WiFi şifresi |
-| `EEG_BT_ADDRESS` | Başlığın MAC adresi. Biçim: `AA:BB:CC:DD:EE:FF` |
-| `MQTT_HOST` | EMQX sunucu adresi. `mqtts://` ve port yazılmaz |
-| `MQTT_USERNAME` | ESP32 için açılan MQTT kullanıcısı |
-| `MQTT_PASSWORD` | Bu kullanıcının şifresi |
-
-`EEG_BT_PIN` için varsayılan `0000` değeri NeuroSky protokolünde belirtilen eşleştirme kodudur.
-
-`Script/SuddMind/Certificate.h` dosyasında `EMQX_SERTIFIKANIZI_GIRIN` yazan bloğun yerine CA sertifikasının tamamını yapıştır. `BEGIN` ve `END` satırları da kalmalıdır.
-
-Kodu karta yükle, seri monitörü **115200 baud** hızında aç ve kartı yeniden başlat. Şu satırdaki 16 karakterlik cihaz kimliğini not al:
-
-```text
-Telemetry Topic: suddmind/<cihaz_kimliği>/telemetry
-```
-
-Kimlik ilk açılışta üretilir ve kartın kalıcı belleğinde saklanır.
-
-### 3. SuddMind Studio
-
-Python 3 ile gerekli paketleri kur:
-
-```bash
-pip install "paho-mqtt>=2" matplotlib google-genai edge-tts pygame-ce
-```
-
-Arayüz, Windows'taki standart Python kurulumuyla gelen Tkinter'ı kullanır.
-
-`Script/SuddMindStudio/main.py` dosyasının başındaki alanları doldur:
-
-| Alan | Yazılacak değer |
-|---|---|
-| `BROKER` | `MQTT_HOST` ile aynı sunucu adresi |
-| `ROOT_CA` | `Certificate.h` ile aynı sertifika |
-| `USERNAME` | Studio için açılan MQTT kullanıcısı |
-| `TOPIC` | Seri monitörde görünen telemetri topic'i |
-
-MQTT şifresi ve Gemini API anahtarı koda yazılmaz. Studio bunları açılışta sorar. Her seferinde sormaması için PowerShell'de ortam değişkeni tanımlayabilirsin:
-
-```powershell
-$env:SUDDMIND_MQTT_PASSWORD = "MQTT_SIFRENIZ"
-$env:GEMINI_API_KEY = "GEMINI_API_ANAHTARINIZ"
-```
-
-Bu değerler yalnızca açık olan PowerShell penceresinde geçerlidir. Gemini anahtarı girilmezse ölçüm ve kayıt çalışmaya devam eder, ancak yapay zekâ ve ses önerileri kapanır.
-
-<a id="tr-kullanim"></a>
-
-## 🎮 Kullanım
-
-1. Başlığı aç ve tak. Alın sensörünün ve kulak klipsinin tene temas ettiğinden emin ol.
-2. ESP32'yi çalıştır. Bluetooth, MQTT bağlantısı kurulunca başlar. Bağlantı kurulamazsa 45 saniye sonra çevrimdışı olarak başlar.
-3. Studio'yu başlat:
-
-   ```bash
-   cd Script/SuddMindStudio
-   python main.py
-   ```
-
-4. Seri monitörden `s` göndererek oturumu başlat.
-5. Kalibrasyon 18/18 olana kadar normal şekilde çalış. Kesintisiz veriyle yaklaşık 3 dakika sürer.
-6. Mola uyarısından sonra `n` ile devam et.
-7. Oturumu `e` ile bitir. Rapor ve çalışma planı hazırlanana kadar Studio'yu kapatma.
-
-### Seri komutlar
-
-| Komut | İşlev | Komut | İşlev |
-|---|---|---|---|
-| `s` | Oturumu başlat | `l` | Kalibrasyon ve ML durumu |
-| `a` | Elle mola uyarısı | `v` | Genel sistem durumu |
-| `n` | Moladan sonra devam et | `h` | Bellek durumu |
-| `e` | Oturumu bitir | `t` | EEG çözümleyici testi |
-| `r` | Ana ekrana dön | `f` | Öznitelik testi |
-| `b` | Bluetooth durumu | `m` | ML testi |
-| `g` | EEG durumu | `i` | ML entegrasyon testi |
-| `p` | Son ölçüm penceresi | | |
-
-`r` rapor oluşturmaz. Rapor için önce `e` gönder.
-
-<a id="tr-mqtt"></a>
-
-## 📡 MQTT mesajları
-
-![ESP32, EMQX Cloud ve SuddMind Studio arasındaki telemetri ve geri bildirim yolları](Images/mqtt-baglantilari.png)
-
-| Topic | Yön | İçerik |
-|---|---|---|
-| `suddmind/{cihaz_id}/telemetry` | ESP32 → Studio | Bantlar, sinyal kalitesi, kalibrasyon, skorlar ve oturum durumu |
-| `suddmind/{cihaz_id}/feedback` | Studio → ESP32 | Oturum kimliği, uyarı sayısı ve en fazla 55 karakterlik öneri |
-
-Topic adlarında `suddmind` çift "d" ile ve küçük harflerle yazılır. Telemetri normalde saniyede bir gönderilir.
-
-<a id="tr-klasor"></a>
-
-## 🗂️ Klasör yapısı
-
-| Konum | İçerik |
-|---|---|
-| `Articles/` | Projenin dayandığı makaleler ve NeuroSky iletişim protokolü |
-| `Images/` | Bu README'de kullanılan görseller |
-| `Script/SuddMind/` | ESP32 kodu (Arduino) |
-| `Script/SuddMindStudio/` | Masaüstü uygulaması (Python) |
+**Project-specific choices:** 10-second windows, 18 calibration windows, the 0.05 floor, the four core bands, the 2.87 threshold and the two-window rule.
 
 <details>
-<summary><strong>ESP32 kodunun dosyaları</strong></summary>
+<summary><strong>References</strong></summary>
 
-| Dosya | Görevi |
-|---|---|
-| `SuddMind.ino` | Ana döngü, seri komutlar ve modüllerin birlikte çalışması |
-| `Secrets.h` | WiFi, başlık ve MQTT bilgileri (**doldurulmalı**) |
-| `Certificate.h` | EMQX CA sertifikası (**doldurulmalı**) |
-| `Config.h` | Pinler, ekran boyutu ve yenileme aralıkları |
-| `BluetoothManager` | Başlığa bağlanır, gelen baytları kuyruğa alır |
-| `EEGManager` | ThinkGear paketlerini çözer ve sağlama toplamını denetler |
-| `FeatureExtractor` | 10 saniyelik pencerelerin bant ortalamalarını hesaplar |
-| `MLManager` | Kalibrasyon, Z skoru ve sapma kararı |
-| `SessionManager` | Oturum durumları: hazır, aktif, mola, bitti |
-| `WiFiManager`, `MQTTManager` | Ağ bağlantısı, telemetri ve geri bildirim |
-| `DisplayManager` | TFT ekranları ve kayan öneri metni |
-| `EEGData.h`, `EEGTelemetry.h` | Ortak veri yapıları |
+1. Tanaka, M., Shigihara, Y., Ishii, A., Funakura, M., Kanai, E., & Watanabe, Y. (2012). Effect of mental fatigue on the central nervous system: an electroencephalography study. *Behavioral and Brain Functions, 8*, 48. [doi:10.1186/1744-9081-8-48](https://doi.org/10.1186/1744-9081-8-48)
+2. Trejo, L. J., Kubitz, K., Rosipal, R., Kochavi, R. L., & Montgomery, L. D. (2015). EEG-based estimation and classification of mental fatigue. *Psychology, 6*, 572–589. [doi:10.4236/psych.2015.65055](https://doi.org/10.4236/psych.2015.65055)
+3. Li, G., Huang, S., Xu, W., Jiao, W., Jiang, Y., Gao, Z., & Zhang, J. (2020). The impact of mental fatigue on brain activity: a comparative study both in resting state and task state using EEG. *BMC Neuroscience, 21*, 20. [doi:10.1186/s12868-020-00569-1](https://doi.org/10.1186/s12868-020-00569-1)
+4. Yang, X., Zhou, J., Chen, Z., Jing, Y., Xie, Y., Yu, H., Yao, Y., Jiang, C., & Li, C. (2026). Assessing cumulative mental fatigue via EEG-based machine learning in a multiday high-intensity contest. *Journal of Integrative Neuroscience, 25*(6), 49347. [doi:10.31083/JIN49347](https://doi.org/10.31083/JIN49347)
+5. Aricò, P., Borghini, G., Di Flumeri, G., Colosimo, A., Bonelli, S., Golfetti, A., Pozzi, S., Imbert, J.-P., Granger, G., Benhacene, R., & Babiloni, F. (2016). Adaptive automation triggered by EEG-based mental workload index: a passive brain-computer interface application in realistic air traffic control environment. *Frontiers in Human Neuroscience, 10*, 539. [doi:10.3389/fnhum.2016.00539](https://doi.org/10.3389/fnhum.2016.00539)
+6. Enriquez-Geppert, S., Huster, R. J., & Herrmann, C. S. (2017). EEG-neurofeedback as a tool to modulate cognition and behavior: a review tutorial. *Frontiers in Human Neuroscience, 11*, 51. [doi:10.3389/fnhum.2017.00051](https://doi.org/10.3389/fnhum.2017.00051)
+7. NeuroSky, Inc. (2015). *MindSet Communications Protocol*.
 
 </details>
 
-<details>
-<summary><strong>SuddMind Studio dosyaları</strong></summary>
+<a id="limitations"></a>
 
-| Dosya | Görevi |
+## Limitations
+
+- **One channel.** The headset measures only at the forehead. Parietal and occipital findings in the literature cannot be tested directly.
+- **Artifacts.** Blinks, muscle activity and movement can affect the bands. A Poor Signal value of 0 does not mean that all artifacts have been removed.
+- **Unvalidated threshold.** The value 2.87 has not been tested against labeled attention or performance data.
+- **One participant.** The recorded observations cannot be generalized.
+- **Fixed baseline.** Gradual changes in sensor contact or physiology during a long session may appear as deviation.
+- **Desktop dependency.** Recording, suggestions, speech and reports need Studio.
+- **Manual control.** Sessions are controlled through the serial monitor.
+
+<a id="future"></a>
+
+## Future Improvements
+
+Nothing in this section is implemented.
+
+| Area | Planned work |
 |---|---|
-| `main.py` | Arayüz, MQTT, grafikler, kayıt ve oturum raporu (**ayarları doldurulmalı**) |
-| `AIManager.py` | Mola türünü seçer, Gemini'den öneri ve plan ister |
-| `VoiceManager.py` | Öneriyi Edge TTS ile Türkçe seslendirir |
-| `mqtt_config.json` | Eski topic ayarı. Şu anki kod bu dosyayı okumaz |
-| `oturumlar/` | Oturum kayıtları ve analizler |
+| Productive time | Match EEG with task output and self-ratings to test whether productive hours can be estimated |
+| Validation | Multi-participant studies with varied tasks and independent performance measures |
+| Detection | Adaptive threshold optimization, better artifact rejection and evaluation of more advanced models |
+| Software | Independent cloud-based AI service and mobile application support |
+| Hardware | Standalone audio, physical controls, custom PCB and enclosure |
+| Reliability | Further memory optimization and long-duration tests |
+
+<details>
+<summary><strong>Long-term research idea: supporting ADHD assessment</strong></summary>
+
+Long recordings made during everyday desk work could one day be studied as additional information for specialists who assess attention-deficit/hyperactivity disorder (ADHD). This would require clinical partners, ethics approval and a dedicated study.
+
+- In 2013 the FDA authorized NEBA, an aid based on the EEG theta/beta ratio, only to support a clinician's evaluation and [not as a stand-alone test](https://www.accessdata.fda.gov/cdrh_docs/pdf11/k112711.pdf).
+- The American Academy of Neurology advises that this ratio [should not be used to confirm an ADHD diagnosis](https://pmc.ncbi.nlm.nih.gov/articles/PMC5135022) outside research.
+- NEBA measures at Cz, on top of the head. SuddMind measures at the forehead, so those results cannot be transferred.
+
+SuddMind cannot diagnose or rule out ADHD. Anyone with concerns about ADHD should consult a qualified health professional.
 
 </details>
 
-<a id="tr-gizlilik"></a>
+<a id="documentation"></a>
 
-## 🔒 Kayıtlar ve gizlilik
+## Documentation
 
-| Dosya | İçerik |
+| Document | Content |
 |---|---|
-| `oturumlar/Oturum N.json` | Oturum özeti, ölçümler, olaylar ve istatistikler |
-| `oturumlar/kayit_gunlugu/Oturum N.jsonl` | Gelen paketlerin günlüğü |
-| `oturumlar/Oturum N - Analiz.txt` | Oturum raporu ve çalışma planı |
+| [README.tr.md](README.tr.md) | Turkish version of this document |
+| [Articles/](Articles) | The papers listed above, a Turkish translation of Li et al. and the NeuroSky protocol |
+| [Images/](Images) | Technical diagrams and interface previews |
+| [Script/SuddMind/](Script/SuddMind) | Firmware source code |
+| [Script/SuddMindStudio/](Script/SuddMindStudio) | Desktop source code |
 
-- EEG ölçümleri EMQX Cloud üzerinden geçer ve bilgisayarda saklanır.
-- Gemini'ye ölçüm değerleri değil, genel öneri veya çalışma tekniği konusu gönderilir. Bu konu, ölçümden seçilen mola türüne dayanır. Edge TTS'e yalnızca seslendirilecek metin gider.
-- EEG kayıtları kişisel veridir. Projeyi paylaşmadan önce `oturumlar/` klasörünü çıkar.
-- Doldurulmuş `Secrets.h` ve `main.py` dosyalarını paylaşma. ESP32'nin seri günlüğü de WiFi adını, IP adreslerini ve cihaz kimliğini içerir.
+<!-- TODO: Link the project report and technical diagram PDFs if they are added back to the repository. -->
 
-<a id="tr-testler"></a>
+<a id="author"></a>
 
-## 🧪 Testler
+## Author
 
-EEG değerlendirme mantığını internet ve API anahtarı olmadan sınamak için:
+**Mehmet Erdem Morgül**<br>
+Information Systems Engineering, Kocaeli University<br>
+[github.com/MehmetErdemMorgul](https://github.com/MehmetErdemMorgul)
 
-```bash
-cd Script/SuddMindStudio
-python AIManager.py --offline
-```
-
-Ses çıkışını `python VoiceManager.py` ile deneyebilirsin. Bu komut internet gerektirir. ESP32 üzerindeki testler `t`, `f`, `m` ve `i` komutlarıyla çalışır.
-
-<a id="tr-bilim"></a>
-
-## 📚 Bilimsel dayanak
-
-`Articles/` klasöründeki altı çalışma ve NeuroSky protokolü, projenin ölçüm ve yorum yaklaşımına kaynaklık eder. Li ve ark. çalışmasının Türkçe çevirisi de klasördedir.
-
-### Çalışmalar bantlar hakkında ne söylüyor?
-
-| Çalışma | Teta | Alfa | Beta |
-|---|---|---|---|
-| **Tanaka 2012**, zor görevden sonra | ↑ Orta hatta | ↓ Arka bölgelerde | ↓ Parietal bölgede |
-| **Trejo 2015**, uzun görev boyunca | ↑ Ön bölgede | ↑ Parietal bölgede | Belirgin etki görülmedi |
-| **Li 2020**, dinlenmede (göreceli güç) | ↑ Santral bölgede | Alt alfa ↑, üst alfa ↓ | Temporal bölgede anlamlı değişim |
-
-Teta üç çalışmada da artıyor. Alfanın yönü ise göreve, gözlerin durumuna ve alt banda göre değişiyor. SuddMind bu nedenle alt ve üst alfayı ayrı izler, sapmayı iki yönde de dikkate alır ve tek bir banttan zihinsel durum çıkarmaz.
-
-### Çalışmaların ayrıntıları
-
-<details>
-<summary><strong>Tanaka ve ark. (2012):</strong> Yorgunluğun EEG'deki izi görevin türüne bağlı</summary>
-
-- **Yöntem:** 18 sağlıklı erkek, farklı günlerde 0-back ve 2-back görevlerini 30 dakikalık dört blok hâlinde yaptı. EEG 11 elektrotla, gözler kapalıyken ölçüldü.
-- **Bulgu:** Zihinsel yorgunluk puanı iki görevde de yükseldi (0-back: 15,2 → 50,9, 2-back: 13,2 → 47,0). EEG yalnızca zor olan 2-back görevinden sonra değişti.
-- **Oranlar:** 2-back sonrasında teta/beta oranı Fz'de 1,89'dan 2,26'ya, Pz'de 1,62'den 1,97'ye çıktı. Teta/alfa oranı değişmedi.
-- **SuddMind ile ilişkisi:** Kişi yorgun hissetse bile EEG değişmeyebilir. Uyarının olmaması yorgunluk olmadığı anlamına gelmez. Bu çalışmada da güç değerleri logaritmik ölçeğe çevrildi.
-
-[Makale](https://doi.org/10.1186/1744-9081-8-48)
-
-</details>
-
-<details>
-<summary><strong>Trejo ve ark. (2015):</strong> Kişiye özel modeller yorgunluğun gelişimini izleyebiliyor</summary>
-
-- **Yöntem:** Katılımcılar en fazla 3 saat boyunca zihinsel aritmetik yaptı. Dahil edilme ölçütlerini karşılayan 22 kişiden 16'sı analiz edildi.
-- **Bulgu:** Ön bölgede teta gücü %29, parietal bölgede alfa gücü %44 arttı. Yanıt süresi 6,7 saniyeden 7,9 saniyeye çıktı, doğruluk anlamlı biçimde değişmedi.
-- **Sınıflandırma:** 13 saniyelik EEG parçaları, 14 kişide kişiye özel modellerle %91 ile %100 arasında doğrulukla ayrıldı.
-- **Zaman:** Yorgunluğa kayış 15–30 dakikada başladı. Çoğu kişi yaklaşık 60 dakikadan sonra yorgun bölgesine geçti.
-- **SuddMind ile ilişkisi:** Kişiselleştirmenin değerini gösterir. Yazarlar modellerin günden güne kararsız olabildiğini de belirtir. SuddMind referansı her oturumda yeniden oluşturur.
-
-[Makale](https://doi.org/10.4236/psych.2015.65055)
-
-</details>
-
-<details>
-<summary><strong>Li ve ark. (2020):</strong> Alt ve üst alfa ayrı değerlendirilmeli</summary>
-
-- **Yöntem:** 20 erkek katılımcı 100 dakikada 200 aritmetik problemi çözdü. 18 kişinin 19 kanallı EEG kaydı dinlenme ve görev sırasında incelendi.
-- **Bulgu:** Dinlenmede göreceli alt alfa (8–10 Hz) artarken üst alfa (10–13 Hz) azaldı. Görev sırasında üst alfadaki değişim anlamlı değildi.
-- **Ölçüt:** Göreceli güç, mutlak güçten daha duyarlı bulundu. Delta, göz kaynaklı artefaktlarla çakıştığı için ayrıntılı yorumlanmadı.
-- **SuddMind ile ilişkisi:** Alt ve üst alfa ayrı Z skorları alır, delta uyarı kararına girmez. Studio göreceli bant güçlerini de kaydeder. NeuroSky'ın alfa sınırları makaledekilerle birebir aynı değildir.
-
-[Makale](https://doi.org/10.1186/s12868-020-00569-1)
-
-</details>
-
-<details>
-<summary><strong>Yang ve ark. (2026):</strong> Gözlerin durumu sonucu etkiliyor</summary>
-
-- **Yöntem:** 14 öğrenci dört günlük yoğun bir tasarım yarışması boyunca ve dinlendikten sonra 8 kanallı EEG ile ölçüldü.
-- **Uyku:** Ortalama uyku süresi yarışma sırasında 390 dakikadan 191 dakikaya düştü, toparlanma döneminde 479 dakikaya çıktı.
-
-| Kayıt | Yorgun ve dinlenmiş durumu ayırma doğruluğu |
-|---|---:|
-| Gözler kapalı | %90,37 |
-| Gözler açık | %86,54 |
-| İkisi birlikte | %93,85 |
-
-- **Uykuyla ilişki:** Modelin uyanıklık skoru uyku süresiyle birlikte arttı (rₛ = 0,494), uykululuk puanı arttıkça azaldı (rₛ = −0,358).
-- **SuddMind ile ilişkisi:** Gözlerin açık veya kapalı olması ayrı bir ölçüm koşuludur. Canlı denemedeki göz kapatma uyarısı da bu gözle okunmalıdır. Yazarlar modelin yeni kişilere genellenmesinin sınırlı olduğunu belirtir.
-
-[Makale](https://doi.org/10.31083/JIN49347)
-
-</details>
-
-<details>
-<summary><strong>Aricò ve ark. (2016):</strong> Kişisel eşik aşılınca devreye giren destek</summary>
-
-- **Yöntem:** 12 hava trafik kontrol öğrencisinin iş yükü, ön bölgedeki teta ve parietal alfadan canlı hesaplandı. Sistem 3'er dakikalık kolay ve zor görevlerle her kişiye göre kalibre edildi.
-- **Kararlılık:** Skor 30 saniyelik hareketli ortalamayla yumuşatıldı. Çevrimdışı sınıflandırma doğruluğu %75 ± 10'du.
-- **Bulgu:** Destek zor bölümlerde daha sık açıldı (p = 0,04). EEG tabanlı iş yükü azaldı (p = 0,04), performans arttı (p = 0,045). Katılımcıların kendi bildirdiği iş yükündeki fark anlamlı değildi (p = 0,068).
-- **SuddMind ile ilişkisi:** Benzer bir döngü kurar: kişisel kalibrasyon, eşik ve gerektiğinde devreye giren destek. SuddMind anlık sıçramaları azaltmak için art arda iki pencere arar.
-
-[Makale](https://doi.org/10.3389/fnhum.2016.00539)
-
-</details>
-
-<details>
-<summary><strong>Enriquez-Geppert ve ark. (2017):</strong> Geri bildirim sistemi nasıl tasarlanır?</summary>
-
-Derleme, bir neurofeedback sistemini beş parçaya ayırır. SuddMind'daki karşılıkları şöyledir:
-
-| Parça | SuddMind'daki karşılığı |
-|---|---|
-| Veri toplama | NeuroSky ve `BluetoothManager` |
-| Ön işleme | `EEGManager` ve sinyal kalitesi denetimi |
-| Öznitelik çıkarma | `FeatureExtractor` ve `MLManager` |
-| Geri bildirim | TFT ekran ve ses |
-| Öğrenen kişi | Kullanıcı |
-
-SuddMind yine de bir neurofeedback eğitimi değildir. Derlemede beyin etkinliğiyle geri bildirim arasındaki gecikmenin 250–350 milisaniyeyi aşmaması yönünde bir öneri aktarılır. SuddMind ise iki 10 saniyelik pencere bekler ve mola önerir. Derlemenin kontrol grubu, rastgele atama ve artefakt denetimi önerileri sonraki deneyler için yol göstericidir.
-
-[Makale](https://doi.org/10.3389/fnhum.2017.00051)
-
-</details>
-
-<details>
-<summary><strong>NeuroSky (2015):</strong> MindSet iletişim protokolü</summary>
-
-`EEGManager` paketleri bu belgeye göre çözer. Her paket iki `0xAA` baytıyla başlar, en fazla 169 baytlık veri taşır ve sağlama toplamıyla biter.
-
-| Kod | Veri |
-|---|---|
-| `0x02` | Poor Signal |
-| `0x04` | Attention |
-| `0x05` | Meditation |
-| `0x80` | Ham EEG, 16 bit |
-| `0x83` | Sekiz bant gücü, 24 bayt |
-
-Attention ve Meditation değerleri okunur, ancak uyarı kararında kullanılmaz.
-
-</details>
-
-> Bu çalışmaların doğruluk oranları SuddMind için geçerli değildir. Araştırmalar çok kanallı EEG, farklı görevler ve farklı yöntemler kullanır.
-
-<a id="tr-sinirlar"></a>
-
-## 🧭 Sınırlılıklar ve sonraki adım
-
-- **Tek kanal:** Başlık alından ölçer. Sekiz bant, sekiz ayrı beyin bölgesi anlamına gelmez. Makalelerdeki parietal veya oksipital bulgular bu başlıkla doğrudan sınanamaz.
-- **Gürültü:** Göz kırpma, kas hareketi, zayıf temas ve elektriksel gürültü sonucu etkiler. Poor Signal değerinin 0 olması bütün artefaktların temizlendiğini garanti etmez.
-- **Eşik:** 2,87 değeri etiketli bir veri kümesinde doğrulanmamıştır.
-- **Örneklem:** Canlı sonuçlar tek katılımcıya aittir.
-
-Doğruluğu ölçmek için görevler farklı katılımcılarla tekrarlanmalı, görev başlangıçları kaydedilmeli ve uyarılar okuduğunu anlama soruları gibi bağımsız performans ölçümleriyle karşılaştırılmalıdır.
-
-<a id="tr-sorun"></a>
-
-## 🩺 Sorun giderme
-
-| Belirti | Kontrol edilecekler |
-|---|---|
-| `Gecersiz EEG adresi` | `EEG_BT_ADDRESS` biçimi `AA:BB:CC:DD:EE:FF` olmalı |
-| Studio'da "Sertifika yüklenemedi" | `ROOT_CA` içindeki yer tutucu gerçek sertifikayla değiştirilmeli |
-| ESP32'de TCP veya TLS hatası | `MQTT_HOST`, sertifika ve internet bağlantısı |
-| MQTT bağlı, veri gelmiyor | `TOPIC` içindeki cihaz kimliği ve EMQX izinleri |
-| "Zayıf temas" veya "Sinyal yok" | Alın sensörü, kulak klipsi ve başlığın pili |
-| Kalibrasyon ilerlemiyor | Poor Signal 0 olmalı ve veri kesilmemeli |
-| Ekran molada kaldı, grafikler durdu | Seri monitörden `n` gönder |
-| Bluetooth başlarken kart yeniden başlıyor | `h` ile boş belleği kontrol et |
-
-<p align="right"><a href="#turkce">⬆ Türkçe bölümün başına dön</a> • <a href="#english">⬆ English</a></p>
+<p align="right"><a href="#top">Back to top</a></p>
